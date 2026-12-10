@@ -26,7 +26,9 @@ td.n{text-align:right;white-space:nowrap}.mut{color:var(--mut);font-size:12px}
 #err{font-size:14px;min-height:18px}.wrap{overflow-x:auto}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;margin-bottom:14px}
 .kpi b{display:block;font-size:18px}.kpi span{font-size:12px;color:var(--mut)}
-.b{display:grid;grid-template-columns:78px 1fr 88px;gap:8px;align-items:center;margin:7px 0;font-size:14px}
+.b{display:grid;grid-template-columns:78px 1fr 60px;gap:8px;align-items:center;margin:3px 0;padding:4px;border-radius:6px;font-size:14px;cursor:pointer}
+.b.sel{background:var(--bg)}.b.sel .bar{background:var(--card)}.b:focus-visible{outline:2px solid var(--ac)}
+.det{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 .b b{text-align:right;font-weight:600}
 .bar{display:flex;height:14px;background:var(--bg);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px}
@@ -61,9 +63,9 @@ td.n{text-align:right;white-space:nowrap}.mut{color:var(--mut);font-size:12px}
 
 <section id="t-dash" hidden><h2 id="dtit">Dashboard</h2>
 <div class="kpi" id="kpi"></div>
-<div class="mut" style="margin-bottom:6px"><span class="dot" style="background:var(--ac);margin-left:0"></span>Riccardo<span class="dot" style="background:var(--c2)"></span>Manuel (chi ha pagato)</div>
-<div id="bars"></div>
-<div class="mut" style="margin-top:10px">Conta le spese divise 50/50. Contanti e importi imputati interamente all'altro sono esclusi.</div></section>
+<div class="mut" style="margin-bottom:6px">Chi ha pagato:<span class="dot" style="background:var(--ac)"></span>Riccardo<span class="dot" style="background:var(--c2)"></span>Manuel</div>
+<div id="bars"></div><div id="det"></div>
+<div class="mut" style="margin-top:10px">Le percentuali sono sul totale filtrato; tocca una barra per vedere gli importi. Conta le spese divise 50/50. Contanti e importi imputati interamente all'altro sono esclusi.</div></section>
 
 <button id="out" class="alt">Esci</button>
 </div></main>
@@ -78,7 +80,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 const dt=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'short',year:'2-digit'});
 const today=new Date().toISOString().slice(0,10);
-let all=[],editId=null,lim=100,first=true,vis=[];
+let all=[],editId=null,lim=100,first=true,vis=[],selK=null;
 $('#d').value=today; $('#chi').value=localStorage.getItem('chi')||'Riccardo';
 $('#fm').innerHTML='<option value="">Tutti i mesi</option>'+MESI.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('');
 
@@ -124,8 +126,8 @@ function render(){
     `${diff>0?'Manuel':'Riccardo'} deve ${eur(Math.abs(diff))} a ${diff>0?'Riccardo':'Manuel'}<small>Saldo complessivo di tutto lo storico</small>`;
   const r=filt(); sto(r); dash(r);
 }
-['fa','fm','fp'].forEach(k=>$('#'+k).onchange=()=>{lim=100;render();});
-$('#fq').oninput=()=>{lim=100;render();};
+['fa','fm','fp'].forEach(k=>$('#'+k).onchange=()=>{lim=100;selK=null;render();});
+$('#fq').oninput=()=>{lim=100;selK=null;render();};
 $('#more').onclick=()=>{lim+=100;render();};
 
 function sto(r){
@@ -143,14 +145,22 @@ function dash(r){
   const a=$('#fa').value,m=$('#fm').value,sp=r.filter(x=>x.tipo=='diviso');
   const key=x=>a&&m?x.data.slice(8,10):a?x.data.slice(5,7):x.data.slice(0,4);
   const lab=k=>a&&m?String(+k):a?MESI[+k-1].slice(0,3):k;
-  const B={}; if(a&&!m) for(let i=1;i<=12;i++) B[String(i).padStart(2,'0')]={Riccardo:0,Manuel:0};
-  sp.forEach(x=>{const k=key(x);(B[k]=B[k]||{Riccardo:0,Manuel:0})[x.pagato_da]+=Number(x.importo);});
+  const B={}; if(a&&!m) for(let i=1;i<=12;i++) B[String(i).padStart(2,'0')]={Riccardo:0,Manuel:0,n:0};
+  sp.forEach(x=>{const k=key(x),b=(B[k]=B[k]||{Riccardo:0,Manuel:0,n:0});b[x.pagato_da]+=Number(x.importo);b.n++;});
   const ks=Object.keys(B).sort(), tot=k=>B[k].Riccardo+B[k].Manuel, max=Math.max(1,...ks.map(tot));
   const R=ks.reduce((t,k)=>t+B[k].Riccardo,0), M=ks.reduce((t,k)=>t+B[k].Manuel,0);
   $('#dtit').textContent='Spese '+[m?MESI[+m-1]:'',a||(m?'(tutti gli anni)':'di tutti gli anni')].filter(Boolean).join(' ')+($('#fp').value?' · pagate da '+$('#fp').value:'');
   $('#kpi').innerHTML=`<div><b>${eur(R+M)}</b><span>Totale (${sp.length} spese)</span></div><div><b>${eur(R)}</b><span>Pagato da Riccardo</span></div><div><b>${eur(M)}</b><span>Pagato da Manuel</span></div>`;
-  $('#bars').innerHTML=ks.length?ks.map(k=>`<div class="b"><span>${lab(k)}</span><div class="bar"><i style="width:${B[k].Riccardo/max*100}%;background:var(--ac)"></i><i style="width:${B[k].Manuel/max*100}%;background:var(--c2)"></i></div><b>${eur(tot(k))}</b></div>`).join(''):'<div class="mut">Nessuna spesa con questi filtri.</div>';
+  const T=R+M, pc=(x,t)=>t>0?(x/t*100).toLocaleString('it-IT',{maximumFractionDigits:1})+'%':'0%';
+  const full=k=>a&&m?`${+k} ${MESI[+m-1]} ${a}`:a?`${MESI[+k-1]} ${a}`:m?`${MESI[+m-1]} ${k}`:k;
+  if(!B[selK])selK=null;
+  $('#bars').innerHTML=ks.length?ks.map(k=>`<div class="b${k===selK?' sel':''}" data-k="${k}" tabindex="0" role="button"><span>${lab(k)}</span><div class="bar"><i style="width:${B[k].Riccardo/max*100}%;background:var(--ac)"></i><i style="width:${B[k].Manuel/max*100}%;background:var(--c2)"></i></div><b>${pc(tot(k),T)}</b></div>`).join(''):'<div class="mut">Nessuna spesa con questi filtri.</div>';
+  const d=B[selK];
+  $('#det').innerHTML=d?`<div class="det"><h2 style="margin:0 0 8px">${full(selK)}</h2><div class="kpi"><div><b>${eur(tot(selK))}</b><span>Totale · ${pc(tot(selK),T)} del totale</span></div><div><b>${eur(d.Riccardo)}</b><span>Riccardo · ${pc(d.Riccardo,tot(selK))}</span></div><div><b>${eur(d.Manuel)}</b><span>Manuel · ${pc(d.Manuel,tot(selK))}</span></div></div><div class="mut">${d.n} spese</div></div>`:'';
 }
+
+$('#bars').onclick=e=>{const r=e.target.closest('.b');if(!r)return;selK=selK===r.dataset.k?null:r.dataset.k;render();};
+$('#bars').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.target.click();}};
 
 function setEdit(x){
   editId=x?x.id:null;
