@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spese di casa</title>
+<style>
+:root{--bg:#f2f4f6;--card:#fff;--ink:#1c2830;--mut:#66747d;--ac:#1d6a86;--line:#dce2e6;--neg:#b3392f}
+@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1d252b;--ink:#e7ecef;--mut:#8f9ea8;--ac:#59b4d2;--line:#2c373e;--neg:#ef8379}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+h2{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
+#saldo{font-size:26px;font-weight:700;line-height:1.2;border-left:5px solid var(--ac)}
+#saldo small{display:block;font-size:13px;font-weight:400;color:var(--mut);margin-top:6px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,button{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+button{background:var(--ac);color:#fff;border:0;font-weight:600;margin-top:12px;cursor:pointer}
+button.x{width:auto;background:none;color:var(--neg);margin:0;padding:4px 8px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;white-space:nowrap}.mut{color:var(--mut);font-size:12px}
+button.alt{background:none;color:var(--mut);border:1px solid var(--line)}button.e{color:var(--ac)}
+#err{color:var(--neg);font-size:14px;min-height:18px}.wrap{overflow-x:auto}
+</style></head><body><main>
+<section id="login" hidden><h2>Accedi</h2>
+<label>Email</label><input id="em" type="email" autocomplete="username">
+<label>Password</label><input id="pw" type="password" autocomplete="current-password">
+<button id="go">Accedi</button></section>
+
+<div id="app" hidden>
+<section id="saldo"></section>
+<section><h2 id="ft">Nuova spesa</h2>
+<div class="row"><div><label>Data</label><input id="d" type="date"></div>
+<div><label>Pagato da</label><select id="chi"><option>Riccardo</option><option>Manuel</option></select></div></div>
+<div class="row"><div><label>Importo (€)</label><input id="imp" inputmode="decimal" placeholder="0,00"></div>
+<div><label>Tipo</label><select id="tipo"><option value="diviso">Diviso 50/50</option><option value="intero">Tutto all'altro</option></select></div></div>
+<label>Causale</label><input id="cau" placeholder="Es. Spesa Eurospin">
+<div id="err"></div><button id="add">Aggiungi spesa</button><button id="canc" class="alt" hidden>Annulla modifica</button></section>
+
+<section><h2>Movimenti</h2><input id="mese" type="month"><div class="wrap"><table id="lista"></table></div></section>
+<section><h2>Riepilogo mensile</h2><div class="wrap"><table id="riep"></table></div></section>
+<section><h2>Esporta tutto lo storico</h2><div class="row"><button id="csv">CSV</button><button id="xls">Excel</button></div></section>
+<button id="out" style="background:none;color:var(--mut);border:1px solid var(--line)">Esci</button>
+</div></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const SUPABASE_URL='https://tdkqjowwbdgdideyzoet.supabase.co', SUPABASE_KEY='sb_publishable_qJJyWUNaqGyBPSys1FAHGg_0XtaaeG0';
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY), $=s=>document.querySelector(s);
+const eur=n=>Number(n).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dt=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'short'});
+const mn=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{month:'short',year:'numeric'});
+const today=new Date().toISOString().slice(0,10);
+$('#d').value=today; $('#mese').value=today.slice(0,7);
+$('#chi').value=localStorage.getItem('chi')||'Riccardo';
+
+async function show(){
+  const {data:{session}}=await db.auth.getSession();
+  $('#login').hidden=!!session; $('#app').hidden=!session;
+  if(session) load();
+}
+$('#go').onclick=async()=>{
+  const {error}=await db.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});
+  if(error) alert('Accesso non riuscito: '+error.message); else show();
+};
+$('#out').onclick=async()=>{await db.auth.signOut(); show();};
+
+let rows=[],editId=null;
+function setEdit(x){
+  editId=x?x.id:null;
+  $('#ft').textContent=x?'Modifica spesa':'Nuova spesa';
+  $('#add').textContent=x?'Salva modifiche':'Aggiungi spesa';
+  $('#canc').hidden=!x;
+  if(x){$('#d').value=x.data;$('#chi').value=x.pagato_da;$('#tipo').value=x.tipo;$('#imp').value=String(x.importo).replace('.',',');$('#cau').value=x.causale;scrollTo({top:0,behavior:'smooth'});}
+  else{$('#imp').value='';$('#cau').value='';}
+}
+$('#canc').onclick=()=>setEdit(null);
+
+async function tutti(){
+  let out=[],i=0;
+  for(;;){
+    const {data,error}=await db.from('movimenti').select('*').order('data').order('creato_il').range(i,i+999);
+    if(error){alert(error.message);return null;}
+    out=out.concat(data); if(data.length<1000)return out; i+=1000;
+  }
+}
+const intest=['Data','Pagato da','Tipo','Importo','Quota altro','Causale'];
+const tab=(r,xl)=>r.map(x=>[xl?new Date(x.data+'T12:00:00Z'):x.data,x.pagato_da,x.tipo=='diviso'?'50/50':"Tutto all'altro",Number(x.importo),Number(x.quota),x.causale]);
+$('#csv').onclick=async()=>{
+  const r=await tutti(); if(!r)return;
+  const c=v=>typeof v=='number'?String(v).replace('.',','):'"'+String(v).replace(/"/g,'""')+'"';
+  const t='\ufeff'+[intest,...tab(r)].map(l=>l.map(c).join(';')).join('\r\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));
+  a.download='spese_casa.csv'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('#xls').onclick=async()=>{
+  const r=await tutti(); if(!r)return;
+  const ws=XLSX.utils.aoa_to_sheet([intest,...tab(r,true)],{cellDates:true});
+  for(let i=2;i<=r.length+1;i++) ws['A'+i].z='dd/mm/yyyy';
+  ws['!cols']=[{wch:11},{wch:11},{wch:15},{wch:11},{wch:11},{wch:34}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Movimenti'); XLSX.writeFile(wb,'spese_casa.xlsx');
+};
+
+async function load(){
+  const [y,m]=$('#mese').value.split('-').map(Number);
+  const a=`${y}-${String(m).padStart(2,'0')}-01`, b=m==12?`${y+1}-01-01`:`${y}-${String(m+1).padStart(2,'0')}-01`;
+  const [s,r,l]=await Promise.all([
+    db.from('saldo').select('*').single(),
+    db.from('riepilogo_mensile').select('*').order('mese',{ascending:false}),
+    db.from('movimenti').select('*').gte('data',a).lt('data',b).order('data',{ascending:false}).order('creato_il',{ascending:false})]);
+  const e=s.error||r.error||l.error; if(e){$('#err').textContent=e.message;return;}
+  rows=l.data; const diff=s.data.riccardo-s.data.manuel;
+  $('#saldo').innerHTML=Math.abs(diff)<0.005?'Siete pari':
+    `${diff>0?'Manuel':'Riccardo'} deve ${eur(Math.abs(diff))} a ${diff>0?'Riccardo':'Manuel'}<small>Saldo complessivo di tutto lo storico</small>`;
+  $('#lista').innerHTML=l.data.length?l.data.map(x=>`<tr><td>${dt(x.data)}</td>
+    <td>${esc(x.causale)}<div class="mut">${x.pagato_da} · ${x.tipo=='diviso'?'50/50':'tutto all\'altro'}</div></td>
+    <td class="n">${eur(x.importo)}</td><td class="n"><button class="x e" data-ed="${x.id}" title="Modifica">✎</button><button class="x" data-id="${x.id}" title="Elimina">✕</button></td></tr>`).join('')
+    :'<tr><td>Nessun movimento in questo mese.</td></tr>';
+  $('#riep').innerHTML='<tr><th>Mese</th><th class="n">Spese condivise</th><th class="n">Saldo mese</th></tr>'+
+    r.data.map(x=>`<tr><td>${mn(x.mese)}</td><td class="n">${eur(x.spese_condivise)}</td>
+    <td class="n">${x.saldo_mese>0?'Manuel → Riccardo ':x.saldo_mese<0?'Riccardo → Manuel ':''}${eur(Math.abs(x.saldo_mese))}</td></tr>`).join('');
+}
+$('#mese').onchange=load;
+$('#lista').onclick=async ev=>{
+  const ed=ev.target.dataset.ed; if(ed){setEdit(rows.find(r=>r.id===ed));return;}
+  const id=ev.target.dataset.id; if(!id||!confirm('Eliminare questo movimento?'))return;
+  await db.from('movimenti').delete().eq('id',id); load();
+};
+$('#add').onclick=async()=>{
+  const importo=parseFloat($('#imp').value.replace(',','.')), causale=$('#cau').value.trim();
+  if(!(importo>0)||!causale||!$('#d').value){$('#err').textContent='Inserisci data, importo e causale.';return;}
+  const rec={data:$('#d').value,pagato_da:$('#chi').value,tipo:$('#tipo').value,importo,causale};
+  const {error}=editId?await db.from('movimenti').update(rec).eq('id',editId):await db.from('movimenti').insert(rec);
+  if(error){$('#err').textContent=error.message;return;}
+  localStorage.setItem('chi',$('#chi').value);
+  $('#err').textContent=''; setEdit(null); $('#mese').value=$('#d').value.slice(0,7); load();
+};
+show();
+</script></body></html>
