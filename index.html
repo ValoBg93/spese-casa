@@ -3,23 +3,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spese di casa</title>
 <style>
-:root{--bg:#f2f4f6;--card:#fff;--ink:#1c2830;--mut:#66747d;--ac:#1d6a86;--line:#dce2e6;--neg:#b3392f}
-@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1d252b;--ink:#e7ecef;--mut:#8f9ea8;--ac:#59b4d2;--line:#2c373e;--neg:#ef8379}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:16px}
+:root{--bg:#f2f4f6;--card:#fff;--ink:#1c2830;--mut:#66747d;--ac:#1d6a86;--c2:#d58a2b;--line:#dce2e6;--neg:#b3392f}
+@media(prefers-color-scheme:dark){:root{--bg:#14191d;--card:#1d252b;--ink:#e7ecef;--mut:#8f9ea8;--ac:#59b4d2;--c2:#e8a54b;--line:#2c373e;--neg:#ef8379}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:16px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
 h2{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
 #saldo{font-size:26px;font-weight:700;line-height:1.2;border-left:5px solid var(--ac)}
 #saldo small{display:block;font-size:13px;font-weight:400;color:var(--mut);margin-top:6px}
+#tabs{display:flex;gap:6px;margin-bottom:14px}
+#tabs button{margin:0;background:var(--card);color:var(--mut);border:1px solid var(--line)}
+#tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
 input,select,button{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 button{background:var(--ac);color:#fff;border:0;font-weight:600;margin-top:12px;cursor:pointer}
 button.x{width:auto;background:none;color:var(--neg);margin:0;padding:4px 8px}
-.row{display:flex;gap:10px}.row>*{flex:1}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
-td.n,th.n{text-align:right;white-space:nowrap}.mut{color:var(--mut);font-size:12px}
-button.alt{background:none;color:var(--mut);border:1px solid var(--line)}button.e{color:var(--ac)}
-#err{color:var(--neg);font-size:14px;min-height:18px}.wrap{overflow-x:auto}
+button.e{color:var(--ac)}button.alt{background:none;color:var(--mut);border:1px solid var(--line)}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.n{text-align:right;white-space:nowrap}.mut{color:var(--mut);font-size:12px}
+#err{font-size:14px;min-height:18px}.wrap{overflow-x:auto}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;margin-bottom:14px}
+.kpi b{display:block;font-size:18px}.kpi span{font-size:12px;color:var(--mut)}
+.b{display:grid;grid-template-columns:78px 1fr 88px;gap:8px;align-items:center;margin:7px 0;font-size:14px}
+.b b{text-align:right;font-weight:600}
+.bar{display:flex;height:14px;background:var(--bg);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px}
 </style></head><body><main>
 <section id="login" hidden><h2>Accedi</h2>
 <label>Email</label><input id="em" type="email" autocomplete="username">
@@ -28,7 +38,14 @@ button.alt{background:none;color:var(--mut);border:1px solid var(--line)}button.
 
 <div id="app" hidden>
 <section id="saldo"></section>
-<section><h2 id="ft">Nuova spesa</h2>
+<nav id="tabs"><button data-t="ins" class="on">Inserisci</button><button data-t="sto">Storico</button><button data-t="dash">Dashboard</button></nav>
+
+<section id="filtri" hidden>
+<div class="row"><div><label>Anno</label><select id="fa"></select></div><div><label>Mese</label><select id="fm"></select></div></div>
+<div class="row"><div><label>Pagato da</label><select id="fp"><option value="">Tutti</option><option>Riccardo</option><option>Manuel</option></select></div>
+<div><label>Causale contiene</label><input id="fq" placeholder="Es. Eurospin"></div></div></section>
+
+<section id="t-ins"><h2 id="ft">Nuova spesa</h2>
 <div class="row"><div><label>Data</label><input id="d" type="date"></div>
 <div><label>Pagato da</label><select id="chi"><option>Riccardo</option><option>Manuel</option></select></div></div>
 <div class="row"><div><label>Importo (€)</label><input id="imp" inputmode="decimal" placeholder="0,00"></div>
@@ -36,10 +53,19 @@ button.alt{background:none;color:var(--mut);border:1px solid var(--line)}button.
 <label>Causale</label><input id="cau" placeholder="Es. Spesa Eurospin">
 <div id="err"></div><button id="add">Aggiungi spesa</button><button id="canc" class="alt" hidden>Annulla modifica</button></section>
 
-<section><h2>Movimenti</h2><input id="mese" type="month"><div class="wrap"><table id="lista"></table></div></section>
-<section><h2>Riepilogo mensile</h2><div class="wrap"><table id="riep"></table></div></section>
-<section><h2>Esporta tutto lo storico</h2><div class="row"><button id="csv">CSV</button><button id="xls">Excel</button></div></section>
-<button id="out" style="background:none;color:var(--mut);border:1px solid var(--line)">Esci</button>
+<section id="t-sto" hidden><h2>Storico</h2><div class="mut" id="sinfo" style="margin-bottom:8px"></div>
+<div class="wrap"><table id="lista"></table></div>
+<button id="more" class="alt" hidden>Mostra altri</button>
+<h2 style="margin-top:18px">Esporta le righe filtrate</h2>
+<div class="row"><button id="csv">CSV</button><button id="xls">Excel</button></div></section>
+
+<section id="t-dash" hidden><h2 id="dtit">Dashboard</h2>
+<div class="kpi" id="kpi"></div>
+<div class="mut" style="margin-bottom:6px"><span class="dot" style="background:var(--ac);margin-left:0"></span>Riccardo<span class="dot" style="background:var(--c2)"></span>Manuel (chi ha pagato)</div>
+<div id="bars"></div>
+<div class="mut" style="margin-top:10px">Conta le spese divise 50/50. Contanti e importi imputati interamente all'altro sono esclusi.</div></section>
+
+<button id="out" class="alt">Esci</button>
 </div></main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -49,11 +75,20 @@ const SUPABASE_URL='https://tdkqjowwbdgdideyzoet.supabase.co', SUPABASE_KEY='sb_
 const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY), $=s=>document.querySelector(s);
 const eur=n=>Number(n).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const dt=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'short'});
-const mn=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{month:'short',year:'numeric'});
+const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+const dt=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'short',year:'2-digit'});
 const today=new Date().toISOString().slice(0,10);
-$('#d').value=today; $('#mese').value=today.slice(0,7);
-$('#chi').value=localStorage.getItem('chi')||'Riccardo';
+let all=[],editId=null,lim=100,first=true,vis=[];
+$('#d').value=today; $('#chi').value=localStorage.getItem('chi')||'Riccardo';
+$('#fm').innerHTML='<option value="">Tutti i mesi</option>'+MESI.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('');
+
+function tab(t){
+  ['ins','sto','dash'].forEach(k=>$('#t-'+k).hidden=k!=t);
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));
+  $('#filtri').hidden=t=='ins';
+}
+$('#tabs').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t);};
+const msg=(t,ok)=>{$('#err').textContent=t;$('#err').style.color=ok?'var(--ac)':'var(--neg)';};
 
 async function show(){
   const {data:{session}}=await db.auth.getSession();
@@ -66,75 +101,98 @@ $('#go').onclick=async()=>{
 };
 $('#out').onclick=async()=>{await db.auth.signOut(); show();};
 
-let rows=[],editId=null;
+async function load(){
+  let out=[],i=0;
+  for(;;){
+    const {data,error}=await db.from('movimenti').select('*').order('data').order('creato_il').range(i,i+999);
+    if(error){$('#saldo').textContent='Errore: '+error.message;return;}
+    out=out.concat(data); if(data.length<1000)break; i+=1000;
+  }
+  all=out;
+  const ys=[...new Set(all.map(x=>x.data.slice(0,4)))].sort().reverse(), cur=$('#fa').value, y=today.slice(0,4);
+  $('#fa').innerHTML='<option value="">Tutti gli anni</option>'+ys.map(v=>`<option>${v}</option>`).join('');
+  $('#fa').value=first?(ys.includes(y)?y:''):cur; first=false;
+  render();
+}
+function filt(){
+  const a=$('#fa').value,m=$('#fm').value,p=$('#fp').value,q=$('#fq').value.trim().toLowerCase();
+  return all.filter(x=>(!a||x.data.startsWith(a))&&(!m||x.data.slice(5,7)==m)&&(!p||x.pagato_da==p)&&(!q||x.causale.toLowerCase().includes(q)));
+}
+function render(){
+  const s=all.reduce((t,x)=>(t[x.pagato_da]+=Number(x.quota),t),{Riccardo:0,Manuel:0}), diff=s.Riccardo-s.Manuel;
+  $('#saldo').innerHTML=Math.abs(diff)<0.005?'Siete pari':
+    `${diff>0?'Manuel':'Riccardo'} deve ${eur(Math.abs(diff))} a ${diff>0?'Riccardo':'Manuel'}<small>Saldo complessivo di tutto lo storico</small>`;
+  const r=filt(); sto(r); dash(r);
+}
+['fa','fm','fp'].forEach(k=>$('#'+k).onchange=()=>{lim=100;render();});
+$('#fq').oninput=()=>{lim=100;render();};
+$('#more').onclick=()=>{lim+=100;render();};
+
+function sto(r){
+  vis=r.slice().reverse();
+  const tot=r.filter(x=>x.tipo=='diviso').reduce((t,x)=>t+Number(x.importo),0);
+  $('#sinfo').textContent=`${r.length} movimenti · spese condivise ${eur(tot)}`;
+  $('#lista').innerHTML=vis.length?vis.slice(0,lim).map(x=>`<tr><td>${dt(x.data)}</td>
+    <td>${esc(x.causale)}<div class="mut">${x.pagato_da} · ${x.tipo=='diviso'?'50/50':"tutto all'altro"}</div></td>
+    <td class="n">${eur(x.importo)}</td>
+    <td class="n"><button class="x e" data-ed="${x.id}" title="Modifica">✎</button><button class="x" data-id="${x.id}" title="Elimina">✕</button></td></tr>`).join('')
+    :'<tr><td>Nessun movimento con questi filtri.</td></tr>';
+  $('#more').hidden=vis.length<=lim;
+}
+function dash(r){
+  const a=$('#fa').value,m=$('#fm').value,sp=r.filter(x=>x.tipo=='diviso');
+  const key=x=>a&&m?x.data.slice(8,10):a?x.data.slice(5,7):x.data.slice(0,4);
+  const lab=k=>a&&m?String(+k):a?MESI[+k-1].slice(0,3):k;
+  const B={}; if(a&&!m) for(let i=1;i<=12;i++) B[String(i).padStart(2,'0')]={Riccardo:0,Manuel:0};
+  sp.forEach(x=>{const k=key(x);(B[k]=B[k]||{Riccardo:0,Manuel:0})[x.pagato_da]+=Number(x.importo);});
+  const ks=Object.keys(B).sort(), tot=k=>B[k].Riccardo+B[k].Manuel, max=Math.max(1,...ks.map(tot));
+  const R=ks.reduce((t,k)=>t+B[k].Riccardo,0), M=ks.reduce((t,k)=>t+B[k].Manuel,0);
+  $('#dtit').textContent='Spese '+[m?MESI[+m-1]:'',a||(m?'(tutti gli anni)':'di tutti gli anni')].filter(Boolean).join(' ')+($('#fp').value?' · pagate da '+$('#fp').value:'');
+  $('#kpi').innerHTML=`<div><b>${eur(R+M)}</b><span>Totale (${sp.length} spese)</span></div><div><b>${eur(R)}</b><span>Pagato da Riccardo</span></div><div><b>${eur(M)}</b><span>Pagato da Manuel</span></div>`;
+  $('#bars').innerHTML=ks.length?ks.map(k=>`<div class="b"><span>${lab(k)}</span><div class="bar"><i style="width:${B[k].Riccardo/max*100}%;background:var(--ac)"></i><i style="width:${B[k].Manuel/max*100}%;background:var(--c2)"></i></div><b>${eur(tot(k))}</b></div>`).join(''):'<div class="mut">Nessuna spesa con questi filtri.</div>';
+}
+
 function setEdit(x){
   editId=x?x.id:null;
   $('#ft').textContent=x?'Modifica spesa':'Nuova spesa';
   $('#add').textContent=x?'Salva modifiche':'Aggiungi spesa';
-  $('#canc').hidden=!x;
-  if(x){$('#d').value=x.data;$('#chi').value=x.pagato_da;$('#tipo').value=x.tipo;$('#imp').value=String(x.importo).replace('.',',');$('#cau').value=x.causale;scrollTo({top:0,behavior:'smooth'});}
+  $('#canc').hidden=!x; msg('');
+  if(x){$('#d').value=x.data;$('#chi').value=x.pagato_da;$('#tipo').value=x.tipo;$('#imp').value=String(x.importo).replace('.',',');$('#cau').value=x.causale;tab('ins');scrollTo({top:0,behavior:'smooth'});}
   else{$('#imp').value='';$('#cau').value='';}
 }
 $('#canc').onclick=()=>setEdit(null);
-
-async function tutti(){
-  let out=[],i=0;
-  for(;;){
-    const {data,error}=await db.from('movimenti').select('*').order('data').order('creato_il').range(i,i+999);
-    if(error){alert(error.message);return null;}
-    out=out.concat(data); if(data.length<1000)return out; i+=1000;
-  }
-}
-const intest=['Data','Pagato da','Tipo','Importo','Quota altro','Causale'];
-const tab=(r,xl)=>r.map(x=>[xl?new Date(x.data+'T12:00:00Z'):x.data,x.pagato_da,x.tipo=='diviso'?'50/50':"Tutto all'altro",Number(x.importo),Number(x.quota),x.causale]);
-$('#csv').onclick=async()=>{
-  const r=await tutti(); if(!r)return;
-  const c=v=>typeof v=='number'?String(v).replace('.',','):'"'+String(v).replace(/"/g,'""')+'"';
-  const t='\ufeff'+[intest,...tab(r)].map(l=>l.map(c).join(';')).join('\r\n');
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));
-  a.download='spese_casa.csv'; a.click(); URL.revokeObjectURL(a.href);
-};
-$('#xls').onclick=async()=>{
-  const r=await tutti(); if(!r)return;
-  const ws=XLSX.utils.aoa_to_sheet([intest,...tab(r,true)],{cellDates:true});
-  for(let i=2;i<=r.length+1;i++) ws['A'+i].z='dd/mm/yyyy';
-  ws['!cols']=[{wch:11},{wch:11},{wch:15},{wch:11},{wch:11},{wch:34}];
-  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Movimenti'); XLSX.writeFile(wb,'spese_casa.xlsx');
-};
-
-async function load(){
-  const [y,m]=$('#mese').value.split('-').map(Number);
-  const a=`${y}-${String(m).padStart(2,'0')}-01`, b=m==12?`${y+1}-01-01`:`${y}-${String(m+1).padStart(2,'0')}-01`;
-  const [s,r,l]=await Promise.all([
-    db.from('saldo').select('*').single(),
-    db.from('riepilogo_mensile').select('*').order('mese',{ascending:false}),
-    db.from('movimenti').select('*').gte('data',a).lt('data',b).order('data',{ascending:false}).order('creato_il',{ascending:false})]);
-  const e=s.error||r.error||l.error; if(e){$('#err').textContent=e.message;return;}
-  rows=l.data; const diff=s.data.riccardo-s.data.manuel;
-  $('#saldo').innerHTML=Math.abs(diff)<0.005?'Siete pari':
-    `${diff>0?'Manuel':'Riccardo'} deve ${eur(Math.abs(diff))} a ${diff>0?'Riccardo':'Manuel'}<small>Saldo complessivo di tutto lo storico</small>`;
-  $('#lista').innerHTML=l.data.length?l.data.map(x=>`<tr><td>${dt(x.data)}</td>
-    <td>${esc(x.causale)}<div class="mut">${x.pagato_da} · ${x.tipo=='diviso'?'50/50':'tutto all\'altro'}</div></td>
-    <td class="n">${eur(x.importo)}</td><td class="n"><button class="x e" data-ed="${x.id}" title="Modifica">✎</button><button class="x" data-id="${x.id}" title="Elimina">✕</button></td></tr>`).join('')
-    :'<tr><td>Nessun movimento in questo mese.</td></tr>';
-  $('#riep').innerHTML='<tr><th>Mese</th><th class="n">Spese condivise</th><th class="n">Saldo mese</th></tr>'+
-    r.data.map(x=>`<tr><td>${mn(x.mese)}</td><td class="n">${eur(x.spese_condivise)}</td>
-    <td class="n">${x.saldo_mese>0?'Manuel → Riccardo ':x.saldo_mese<0?'Riccardo → Manuel ':''}${eur(Math.abs(x.saldo_mese))}</td></tr>`).join('');
-}
-$('#mese').onchange=load;
 $('#lista').onclick=async ev=>{
-  const ed=ev.target.dataset.ed; if(ed){setEdit(rows.find(r=>r.id===ed));return;}
-  const id=ev.target.dataset.id; if(!id||!confirm('Eliminare questo movimento?'))return;
-  await db.from('movimenti').delete().eq('id',id); load();
+  const ed=ev.target.dataset.ed; if(ed){setEdit(all.find(r=>r.id===ed));return;}
+  const id=ev.target.dataset.id; if(!id)return;
+  const x=all.find(r=>r.id===id);
+  if(!confirm(`Eliminare definitivamente questo movimento?\n\n${x.causale} · ${eur(x.importo)} · ${x.pagato_da} · ${dt(x.data)}\n\nL'operazione non si può annullare.`))return;
+  const {error}=await db.from('movimenti').delete().eq('id',id); if(error)alert(error.message);
+  if(editId===id)setEdit(null); load();
 };
 $('#add').onclick=async()=>{
   const importo=parseFloat($('#imp').value.replace(',','.')), causale=$('#cau').value.trim();
-  if(!(importo>0)||!causale||!$('#d').value){$('#err').textContent='Inserisci data, importo e causale.';return;}
-  const rec={data:$('#d').value,pagato_da:$('#chi').value,tipo:$('#tipo').value,importo,causale};
-  const {error}=editId?await db.from('movimenti').update(rec).eq('id',editId):await db.from('movimenti').insert(rec);
-  if(error){$('#err').textContent=error.message;return;}
-  localStorage.setItem('chi',$('#chi').value);
-  $('#err').textContent=''; setEdit(null); $('#mese').value=$('#d').value.slice(0,7); load();
+  if(!(importo>0)||!causale||!$('#d').value){msg('Inserisci data, importo e causale.');return;}
+  const rec={data:$('#d').value,pagato_da:$('#chi').value,tipo:$('#tipo').value,importo,causale}, was=editId;
+  if(was&&!confirm(`Salvare le modifiche a questo movimento?\n\n${causale} · ${eur(importo)} · ${rec.pagato_da} · ${dt(rec.data)}`))return;
+  const {error}=was?await db.from('movimenti').update(rec).eq('id',was):await db.from('movimenti').insert(rec);
+  if(error){msg(error.message);return;}
+  localStorage.setItem('chi',$('#chi').value); setEdit(null); await load();
+  if(was) tab('sto'); else msg('Spesa aggiunta.',true);
+};
+
+const intest=['Data','Pagato da','Tipo','Importo','Quota altro','Causale'];
+const righe=(r,xl)=>r.map(x=>[xl?new Date(x.data+'T12:00:00Z'):x.data,x.pagato_da,x.tipo=='diviso'?'50/50':"Tutto all'altro",Number(x.importo),Number(x.quota),x.causale]);
+$('#csv').onclick=()=>{
+  const c=v=>typeof v=='number'?String(v).replace('.',','):'"'+String(v).replace(/"/g,'""')+'"';
+  const t='\ufeff'+[intest,...righe(filt())].map(l=>l.map(c).join(';')).join('\r\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8'}));
+  a.download='spese_casa.csv'; a.click(); URL.revokeObjectURL(a.href);
+};
+$('#xls').onclick=()=>{
+  const r=filt(), ws=XLSX.utils.aoa_to_sheet([intest,...righe(r,true)],{cellDates:true});
+  for(let i=2;i<=r.length+1;i++) ws['A'+i].z='dd/mm/yyyy';
+  ws['!cols']=[{wch:11},{wch:11},{wch:15},{wch:11},{wch:11},{wch:34}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Movimenti'); XLSX.writeFile(wb,'spese_casa.xlsx');
 };
 show();
 </script></body></html>
