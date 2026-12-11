@@ -3,6 +3,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <title>Spese di casa</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2d5bff">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#eef2f8;--card:#fff;--soft:#f3f6fb;--ink:#0d1b34;--mut:#62708a;--br:#2d5bff;--br2:#6a4cff;--ac:#0e9bb5;--c2:#e8891f;--line:#e1e7f0;--neg:#d23b3b;--sh:0 1px 2px rgba(13,27,52,.06),0 10px 28px rgba(13,27,52,.07)}
 @media(prefers-color-scheme:dark){:root{--bg:#0a1220;--card:#111b2e;--soft:#16233a;--ink:#e8eefb;--mut:#8b9ab5;--br:#5b82ff;--br2:#8b6cff;--ac:#35c7e0;--c2:#ffa84d;--line:#22324d;--neg:#ff7b7b;--sh:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.28)}}
@@ -303,5 +305,6 @@ $('#xls').onclick=()=>{
   ws['!cols']=[{wch:11},{wch:11},{wch:15},{wch:11},{wch:11},{wch:34}];
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Movimenti'); XLSX.writeFile(wb,'spese_casa.xlsx');
 };
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 show();
 </script></body></html>
