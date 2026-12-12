@@ -62,6 +62,9 @@ tr:last-child td{border-bottom:0}td.n{text-align:right;white-space:nowrap}
 main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:22px 20px}.b{grid-template-columns:62px 1fr 52px}}
 .chip{width:auto;margin:0 6px 6px 0;padding:7px 12px;border-radius:999px;background:var(--soft);color:var(--ink);border:1px solid var(--line);font-size:13px;font-weight:600}
 #rec{margin-bottom:6px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:40;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;box-shadow:var(--sh);font-size:14px;width:max-content;max-width:calc(100% - 24px)}
+#toast button{width:auto;margin:0;padding:6px 12px;color:inherit;border:1px solid currentColor}
+@media(max-width:760px){#toast{bottom:84px}}
 </style></head><body>
 <section id="login" hidden><div class="brand" style="margin-bottom:16px"><span class="logo">€</span>Spese di casa</div><h2>Accedi</h2>
 <label>Email</label><input id="em" type="email" autocomplete="username">
@@ -73,6 +76,7 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <main>
 <section id="who" hidden><h2>Chi sei?</h2><div class="mut" style="margin-bottom:8px">Lo chiedo una sola volta: userò il tuo nome per preimpostare "Pagato da".</div><div class="row"><button data-n="Riccardo">Riccardo</button><button data-n="Manuel">Manuel</button></div></section>
 <section id="saldo"></section>
+<section id="pend" hidden></section>
 
 <section id="filtri" hidden>
 <div class="row"><div><label>Anno</label><select id="fa"></select></div><div><label>Mese</label><select id="fm"></select></div></div>
@@ -90,6 +94,7 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <section id="t-sto" hidden><h2>Storico movimenti</h2><div class="mut" id="sinfo" style="margin-bottom:8px"></div>
 <div class="wrap"><table id="lista"></table></div>
 <button id="more" class="alt" hidden>Mostra altri</button>
+<div id="cest" hidden><h2 style="margin-top:18px">Cestino</h2><div class="wrap"><table id="trash"></table></div></div>
 <h2 style="margin-top:18px">Esporta le righe filtrate</h2>
 <div class="row"><button id="csv">CSV</button><button id="xls">Excel</button></div></section>
 
@@ -97,7 +102,8 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <div class="kpi" id="kpi"></div>
 <div class="mut" style="margin-bottom:6px">Chi ha pagato:<span class="dot" style="background:var(--ac)"></span>Riccardo<span class="dot" style="background:var(--c2)"></span>Manuel</div>
 <div id="bars"></div>
-<div class="mut" style="margin-top:10px">Le percentuali sono sul totale filtrato; tocca una barra per vedere gli importi. Conta le spese divise 50/50. Contanti e importi imputati interamente all'altro sono esclusi.</div></section>
+<div class="mut" style="margin-top:10px">Le percentuali sono sul totale filtrato; tocca una barra per vedere gli importi. Conta le spese divise 50/50. Contanti e importi imputati interamente all'altro sono esclusi.</div>
+<button id="wa" class="alt">Condividi riepilogo (WhatsApp)</button></section>
 
 <section id="t-diff" hidden><h2 id="dft">Storico differenze</h2>
 <div class="row"><div><label>Anno</label><select id="ya"></select></div>
@@ -106,7 +112,8 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <div class="mut" id="dleg"></div>
 <div class="wrap" style="margin-top:10px"><table id="dtab"></table></div></section>
 
-</main></div>
+</main>
+<div id="toast" hidden><span id="tmsg"></span><button id="tund" class="alt">Annulla</button></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -118,7 +125,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 const dt=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'short',year:'2-digit'});
 const today=new Date().toISOString().slice(0,10);
-let all=[],editId=null,lim=100,first=true,vis=[],selK=null,ME=null,SUG=[],REC=[];
+let all=[],editId=null,lim=100,first=true,vis=[],selK=null,ME=null,SUG=[],REC=[],TR=[],OFF=false,SALDOTXT='',LAST=null,UNDO=null,toastT=null,flushing=false;
 $('#d').value=today; 
 $('#fm').innerHTML='<option value="">Tutti i mesi</option>'+MESI.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('');
 
@@ -139,33 +146,63 @@ function tab(t){
 $('#tabs').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t);};
 const msg=(t,ok)=>{$('#err').textContent=t;$('#err').style.color=ok?'var(--ac)':'var(--neg)';};
 
+const qGet=()=>{try{return JSON.parse(localStorage.getItem('coda')||'[]');}catch(e){return [];}};
+const qSet=q=>localStorage.setItem('coda',JSON.stringify(q));
+const isNet=e=>!navigator.onLine||/fetch|network|load failed/i.test((e&&e.message)||'');
+function toast(t,undo){
+  $('#tmsg').textContent=t; $('#tund').hidden=!undo; UNDO=undo||null; $('#toast').hidden=false;
+  clearTimeout(toastT); toastT=setTimeout(()=>{$('#toast').hidden=true;UNDO=null;},8000);
+}
+$('#tund').onclick=async()=>{const u=UNDO; $('#toast').hidden=true; UNDO=null; if(u) await u();};
+function pend(){
+  const q=qGet(), s=$('#pend'); s.hidden=!q.length; if(!q.length)return;
+  s.innerHTML=`<h2>${q.length==1?'1 spesa in attesa':q.length+' spese in attesa'} di invio</h2><div class="mut">${q.map(x=>esc(x.causale)+' '+eur(x.importo)).join(' · ')}</div><button id="sendnow">Invia ora</button>`;
+  $('#sendnow').onclick=()=>flush(true).then(n=>n&&load());
+}
+async function flush(manual){
+  const q=qGet(); if(flushing||!q.length||!navigator.onLine){pend();return 0;}
+  flushing=true; let sent=0;
+  for(const rec of q){
+    let r; try{r=await db.from('movimenti').upsert(rec,{onConflict:'id',ignoreDuplicates:true});}catch(e){r={error:e};}
+    if(r.error){ if(manual&&!isNet(r.error)) alert('Spesa non inviata ('+rec.causale+'): '+r.error.message); break; }
+    qSet(qGet().filter(x=>x.id!==rec.id)); sent++;
+  }
+  flushing=false; pend(); if(sent) toast(sent==1?'1 spesa inviata.':sent+' spese inviate.');
+  return sent;
+}
+addEventListener('online',()=>flush().then(n=>n&&load()));
 async function show(){
-  const {data:{session}}=await db.auth.getSession();
-  $('#login').hidden=!!session; $('#app').hidden=!session;
-  if(!session) return;
-  ME=(session.user.user_metadata&&session.user.user_metadata.nome)||null;
+  let session=null; try{({data:{session}}=await db.auth.getSession());}catch(e){}
+  const offline=!session&&!navigator.onLine&&!!localStorage.getItem('ME');
+  $('#login').hidden=!!(session||offline); $('#app').hidden=!(session||offline);
+  if(!session&&!offline) return;
+  ME=(session&&session.user.user_metadata&&session.user.user_metadata.nome)||localStorage.getItem('ME')||null;
+  if(ME) localStorage.setItem('ME',ME);
   $('#who').hidden=!!ME; if(ME) $('#chi').value=ME;
-  load();
+  pend(); await flush(); load();
 }
 $('#who').onclick=async e=>{
   const n=e.target.dataset.n; if(!n)return;
   const {error}=await db.auth.updateUser({data:{nome:n}}); if(error){alert(error.message);return;}
-  ME=n; $('#chi').value=n; $('#who').hidden=true;
+  ME=n; localStorage.setItem('ME',n); $('#chi').value=n; $('#who').hidden=true;
 };
 $('#go').onclick=async()=>{
   const {error}=await db.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});
   if(error) alert('Accesso non riuscito: '+error.message); else show();
 };
-$('#out').onclick=async()=>{await db.auth.signOut(); show();};
+$('#out').onclick=async()=>{await db.auth.signOut(); localStorage.removeItem('ME'); localStorage.removeItem('cache'); show();};
 
 async function load(){
-  let out=[],i=0;
+  let out=[],i=0,off=false;
   for(;;){
     const {data,error}=await db.from('movimenti').select('*').order('data').order('creato_il').range(i,i+999);
-    if(error){$('#saldo').textContent='Errore: '+error.message;return;}
+    if(error){ if(isNet(error)){off=true;break;} $('#saldo').textContent='Errore: '+error.message;return; }
     out=out.concat(data); if(data.length<1000)break; i+=1000;
   }
-  all=out;
+  if(off){ try{out=JSON.parse(localStorage.getItem('cache')||'null');}catch(e){out=null;}
+    if(!out){$('#saldo').textContent='Offline: nessun dato salvato sul telefono.';return;} }
+  else { try{localStorage.setItem('cache',JSON.stringify(out));localStorage.setItem('cacheT',new Date().toISOString());}catch(e){} }
+  OFF=off; all=out.filter(x=>!x.eliminato_il); TR=out.filter(x=>x.eliminato_il);
   const ys=[...new Set(all.map(x=>x.data.slice(0,4)))].sort().reverse(), cur=$('#fa').value, y=today.slice(0,4);
   $('#fa').innerHTML='<option value="">Tutti gli anni</option>'+ys.map(v=>`<option>${v}</option>`).join('');
   $('#fa').value=first?(ys.includes(y)?y:''):cur; first=false;
@@ -178,9 +215,9 @@ function filt(){
 }
 function render(){
   const s=all.reduce((t,x)=>(t[x.pagato_da]+=Number(x.quota),t),{Riccardo:0,Manuel:0}), diff=s.Riccardo-s.Manuel;
-  $('#saldo').innerHTML=Math.abs(diff)<0.005?'Siete pari':
-    `${diff>0?'Manuel':'Riccardo'} deve ${eur(Math.abs(diff))} a ${diff>0?'Riccardo':'Manuel'}<small>Saldo complessivo di tutto lo storico</small>`;
-  const r=filt(); sto(r); dash(r); dif(); colorize($('#app'));
+  SALDOTXT=Math.abs(diff)<0.005?'Siete pari':`${diff>0?'Manuel':'Riccardo'} deve ${eur(Math.abs(diff))} a ${diff>0?'Riccardo':'Manuel'}`;
+  $('#saldo').innerHTML=SALDOTXT+`<small>${OFF?'Offline · dati salvati il '+new Date(localStorage.getItem('cacheT')).toLocaleString('it-IT'):'Saldo complessivo di tutto lo storico'}</small>`;
+  const r=filt(); sto(r); cest(); dash(r); dif(); colorize($('#app'));
 }
 ['fa','fm','fp'].forEach(k=>$('#'+k).onchange=()=>{lim=100;selK=null;render();});
 $('#fq').oninput=()=>{lim=100;selK=null;render();};
@@ -197,6 +234,18 @@ function sto(r){
     :'<tr><td>Nessun movimento con questi filtri.</td></tr>';
   $('#more').hidden=vis.length<=lim;
 }
+function cest(){
+  $('#cest').hidden=!TR.length;
+  $('#trash').innerHTML=TR.slice().sort((a,b)=>a.eliminato_il<b.eliminato_il?1:-1).map(x=>`<tr><td>${dt(x.data)}</td><td>${esc(x.causale)}<div class="mut">${x.pagato_da} · ${x.tipo=='diviso'?'50/50':"tutto all'altro"}</div></td><td class="n">${eur(x.importo)}</td><td class="n"><button class="x e" data-rs="${x.id}" title="Ripristina">↩</button><button class="x" data-pd="${x.id}" title="Elimina definitivamente">✕</button></td></tr>`).join('');
+}
+$('#trash').onclick=async ev=>{
+  const rs=ev.target.dataset.rs, pd=ev.target.dataset.pd; if(!rs&&!pd)return;
+  if(!navigator.onLine){alert('Serve la connessione.');return;}
+  if(rs){const {error}=await db.from('movimenti').update({eliminato_il:null}).eq('id',rs); if(error)alert(error.message); load();return;}
+  const x=TR.find(r=>r.id===pd);
+  if(!confirm(`Eliminare definitivamente dal cestino?\n\n${x.causale} · ${eur(x.importo)} · ${dt(x.data)}\n\nNon si può annullare.`))return;
+  const {error}=await db.from('movimenti').delete().eq('id',pd); if(error)alert(error.message); load();
+};
 function nsHtml(L){
   const alt=p=>p=='Riccardo'?'Manuel':'Riccardo', S=x=>x.reduce((t,y)=>t+Number(y.importo),0);
   if(!L.length) return '<div class="ns"><h3>Movimenti non condivisi</h3><div class="mut">Nessun movimento non condiviso in questo periodo.</div></div>';
@@ -218,6 +267,7 @@ function dash(r){
   const R=ks.reduce((t,k)=>t+B[k].Riccardo,0), M=ks.reduce((t,k)=>t+B[k].Manuel,0);
   $('#dtit').textContent='Spese '+[m?MESI[+m-1]:'',a||(m?'(tutti gli anni)':'di tutti gli anni')].filter(Boolean).join(' ')+($('#fp').value?' · pagate da '+$('#fp').value:'');
   $('#kpi').innerHTML=`<div><b>${eur(R+M)}</b><span>Totale (${sp.length} spese)</span></div><div><b>${eur(R)}</b><span>Pagato da Riccardo</span></div><div><b>${eur(M)}</b><span>Pagato da Manuel</span></div>`;
+  const nsA=r.filter(x=>x.tipo!='diviso'); LAST={tit:$('#dtit').textContent,R,M,n:sp.length,nn:nsA.length,nt:nsA.reduce((t,x)=>t+Number(x.importo),0)};
   const NS={}; r.filter(x=>x.tipo!='diviso').forEach(x=>{(NS[key(x)]=NS[key(x)]||[]).push(x);});
   const T=R+M, pc=(x,t)=>t>0?(x/t*100).toLocaleString('it-IT',{maximumFractionDigits:1})+'%':'0%';
   const full=k=>a&&m?`${+k} ${MESI[+m-1]} ${a}`:a?`${MESI[+k-1]} ${a}`:m?`${MESI[+m-1]} ${k}`:k;
@@ -309,6 +359,12 @@ function buildSug(){
   $('#rec').hidden=!REC.length||!!editId;
   $('#rec').innerHTML=REC.length?'<label>Da inserire questo mese</label>'+REC.map((s,i)=>`<button class="chip" data-i="${i}">${esc(s.text)}</button>`).join(''):'';
 }
+$('#wa').onclick=async()=>{
+  if(!LAST)return; const L=LAST;
+  const t=['📊 '+L.tit,'Saldo complessivo: '+SALDOTXT,`Spese condivise: ${eur(L.R+L.M)} (${L.n}) · pagato da Riccardo ${eur(L.R)}, da Manuel ${eur(L.M)}`,
+    L.nn?`Movimenti non condivisi: ${L.nn} per ${eur(L.nt)}`:'Nessun movimento non condiviso'].join('\n');
+  if(navigator.share){try{await navigator.share({text:t});}catch(e){}} else open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+};
 const num=v=>String(v).replace('.',',');
 $('#rec').onclick=e=>{const s=REC[e.target.dataset.i]; if(!s)return;
   $('#cau').value=s.text; $('#tipo').value=s.tipo; $('#imp').value=num(s.imp); msg(''); $('#imp').focus();};
@@ -328,19 +384,31 @@ $('#lista').onclick=async ev=>{
   const ed=ev.target.dataset.ed; if(ed){setEdit(all.find(r=>r.id===ed));return;}
   const id=ev.target.dataset.id; if(!id)return;
   const x=all.find(r=>r.id===id);
-  if(!confirm(`Eliminare definitivamente questo movimento?\n\n${x.causale} · ${eur(x.importo)} · ${x.pagato_da} · ${dt(x.data)}\n\nL'operazione non si può annullare.`))return;
-  const {error}=await db.from('movimenti').delete().eq('id',id); if(error)alert(error.message);
-  if(editId===id)setEdit(null); load();
+  if(!navigator.onLine){alert('Serve la connessione per eliminare.');return;}
+  if(!confirm(`Spostare nel cestino questo movimento?\n\n${x.causale} · ${eur(x.importo)} · ${x.pagato_da} · ${dt(x.data)}\n\nPotrai ripristinarlo dal Cestino.`))return;
+  const {error}=await db.from('movimenti').update({eliminato_il:new Date().toISOString()}).eq('id',id); if(error){alert(error.message);return;}
+  if(editId===id)setEdit(null); await load();
+  toast('Movimento spostato nel cestino.',async()=>{await db.from('movimenti').update({eliminato_il:null}).eq('id',id); load();});
 };
 $('#add').onclick=async()=>{
   const importo=parseFloat($('#imp').value.replace(',','.')), causale=$('#cau').value.trim();
   if(!(importo>0)||!causale||!$('#d').value){msg('Inserisci data, importo e causale.');return;}
   const rec={data:$('#d').value,pagato_da:$('#chi').value,tipo:$('#tipo').value,importo,causale}, was=editId;
-  if(was&&!confirm(`Salvare le modifiche a questo movimento?\n\n${causale} · ${eur(importo)} · ${rec.pagato_da} · ${dt(rec.data)}`))return;
-  const {error}=was?await db.from('movimenti').update(rec).eq('id',was):await db.from('movimenti').insert(rec);
-  if(error){msg(error.message);return;}
-  setEdit(null); await load();
-  if(was) tab('sto'); else msg('Spesa aggiunta.',true);
+  if(was){
+    if(!navigator.onLine){msg('Serve la connessione per modificare.');return;}
+    if(!confirm(`Salvare le modifiche a questo movimento?\n\n${causale} · ${eur(importo)} · ${rec.pagato_da} · ${dt(rec.data)}`))return;
+    const {error}=await db.from('movimenti').update(rec).eq('id',was);
+    if(error){msg(error.message);return;}
+    setEdit(null); await load(); tab('sto'); return;
+  }
+  rec.id=crypto.randomUUID();
+  let error=null; try{({error}=await db.from('movimenti').upsert(rec,{onConflict:'id',ignoreDuplicates:true}));}catch(e){error=e;}
+  if(error&&!isNet(error)){msg(error.message);return;}
+  if(error){qSet(qGet().concat(rec));pend();}
+  setEdit(null); msg('');
+  toast(error?'Nessuna connessione: spesa salvata sul telefono, verrà inviata appena possibile.':'Spesa aggiunta.',
+    error?async()=>{qSet(qGet().filter(x=>x.id!==rec.id));pend();}:async()=>{await db.from('movimenti').delete().eq('id',rec.id);load();});
+  if(!error) load();
 };
 
 const intest=['Data','Pagato da','Tipo','Importo','Quota altro','Causale'];
