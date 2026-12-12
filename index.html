@@ -60,6 +60,8 @@ tr:last-child td{border-bottom:0}td.n{text-align:right;white-space:nowrap}
 #tabs{position:fixed;bottom:0;left:0;right:0;margin:0;border-radius:18px 18px 0 0;border-width:1px 0 0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;z-index:30}
 #tabs button{flex:1;padding:8px 4px;font-size:11px;line-height:1.25;white-space:normal;border-radius:12px}
 main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:22px 20px}.b{grid-template-columns:62px 1fr 52px}}
+.chip{width:auto;margin:0 6px 6px 0;padding:7px 12px;border-radius:999px;background:var(--soft);color:var(--ink);border:1px solid var(--line);font-size:13px;font-weight:600}
+#rec{margin-bottom:6px}
 </style></head><body>
 <section id="login" hidden><div class="brand" style="margin-bottom:16px"><span class="logo">€</span>Spese di casa</div><h2>Accedi</h2>
 <label>Email</label><input id="em" type="email" autocomplete="username">
@@ -69,6 +71,7 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <div id="app" hidden>
 <header class="top"><div class="brand"><span class="logo">€</span><span>Spese di casa</span></div><nav id="tabs"><button data-t="ins" class="on">Inserisci</button><button data-t="sto">Storico movimenti</button><button data-t="dash">Dashboard</button><button data-t="diff">Storico differenze</button></nav><button id="out" class="alt">Esci</button></header>
 <main>
+<section id="who" hidden><h2>Chi sei?</h2><div class="mut" style="margin-bottom:8px">Lo chiedo una sola volta: userò il tuo nome per preimpostare "Pagato da".</div><div class="row"><button data-n="Riccardo">Riccardo</button><button data-n="Manuel">Manuel</button></div></section>
 <section id="saldo"></section>
 
 <section id="filtri" hidden>
@@ -76,12 +79,12 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <div class="row"><div><label>Pagato da</label><select id="fp"><option value="">Tutti</option><option>Riccardo</option><option>Manuel</option></select></div>
 <div><label>Causale contiene</label><input id="fq" placeholder="Es. Eurospin"></div></div></section>
 
-<section id="t-ins"><h2 id="ft">Nuova spesa</h2>
+<section id="t-ins"><h2 id="ft">Nuova spesa</h2><div id="rec" hidden></div>
 <div class="row"><div><label>Data</label><input id="d" type="date"></div>
 <div><label>Pagato da</label><select id="chi"><option>Riccardo</option><option>Manuel</option></select></div></div>
 <div class="row"><div><label>Importo (€)</label><input id="imp" inputmode="decimal" placeholder="0,00"></div>
 <div><label>Tipo</label><select id="tipo"><option value="diviso">Diviso 50/50</option><option value="intero">Tutto all'altro</option></select></div></div>
-<label>Causale</label><input id="cau" placeholder="Es. Spesa Eurospin">
+<label>Causale</label><input id="cau" list="sug" autocomplete="off" placeholder="Es. Spesa Eurospin"><datalist id="sug"></datalist>
 <div id="err"></div><button id="add">Aggiungi spesa</button><button id="canc" class="alt" hidden>Annulla modifica</button></section>
 
 <section id="t-sto" hidden><h2>Storico movimenti</h2><div class="mut" id="sinfo" style="margin-bottom:8px"></div>
@@ -115,12 +118,12 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 const dt=s=>new Date(s+'T00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'short',year:'2-digit'});
 const today=new Date().toISOString().slice(0,10);
-let all=[],editId=null,lim=100,first=true,vis=[],selK=null;
-$('#d').value=today; $('#chi').value=localStorage.getItem('chi')||'Riccardo';
+let all=[],editId=null,lim=100,first=true,vis=[],selK=null,ME=null,SUG=[],REC=[];
+$('#d').value=today; 
 $('#fm').innerHTML='<option value="">Tutti i mesi</option>'+MESI.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('');
 
 function colorize(root){
-  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>/Riccardo|Manuel/.test(n.nodeValue)&&!n.parentElement.closest('option,select,textarea,svg,script,style,.nm')?1:2}), L=[];
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>/Riccardo|Manuel/.test(n.nodeValue)&&!n.parentElement.closest('option,select,textarea,svg,script,style,#who,.nm')?1:2}), L=[];
   while(w.nextNode())L.push(w.currentNode);
   L.forEach(n=>{const f=document.createDocumentFragment();
     n.nodeValue.split(/(Riccardo|Manuel)/).forEach(t=>{
@@ -139,8 +142,16 @@ const msg=(t,ok)=>{$('#err').textContent=t;$('#err').style.color=ok?'var(--ac)':
 async function show(){
   const {data:{session}}=await db.auth.getSession();
   $('#login').hidden=!!session; $('#app').hidden=!session;
-  if(session) load();
+  if(!session) return;
+  ME=(session.user.user_metadata&&session.user.user_metadata.nome)||null;
+  $('#who').hidden=!!ME; if(ME) $('#chi').value=ME;
+  load();
 }
+$('#who').onclick=async e=>{
+  const n=e.target.dataset.n; if(!n)return;
+  const {error}=await db.auth.updateUser({data:{nome:n}}); if(error){alert(error.message);return;}
+  ME=n; $('#chi').value=n; $('#who').hidden=true;
+};
 $('#go').onclick=async()=>{
   const {error}=await db.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});
   if(error) alert('Accesso non riuscito: '+error.message); else show();
@@ -158,7 +169,7 @@ async function load(){
   const ys=[...new Set(all.map(x=>x.data.slice(0,4)))].sort().reverse(), cur=$('#fa').value, y=today.slice(0,4);
   $('#fa').innerHTML='<option value="">Tutti gli anni</option>'+ys.map(v=>`<option>${v}</option>`).join('');
   $('#fa').value=first?(ys.includes(y)?y:''):cur; first=false;
-  const cy=$('#ya').value; $('#ya').innerHTML='<option value="">Tutti gli anni</option>'+ys.map(v=>`<option>${v}</option>`).join(''); $('#ya').value=cy;
+  const cy=$('#ya').value; $('#ya').innerHTML='<option value="">Tutti gli anni</option>'+ys.map(v=>`<option>${v}</option>`).join(''); $('#ya').value=cy; buildSug();
   render();
 }
 function filt(){
@@ -263,13 +274,54 @@ $('#t-diff').onclick=e=>{const el=e.target.closest('[data-y]'); if(el){$('#ya').
 $('#bars').onclick=e=>{const r=e.target.closest('.b');if(!r)return;selK=selK===r.dataset.k?null:r.dataset.k;render();};
 $('#bars').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.target.click();}};
 
+const MN=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+const MI=w=>{const l=w.toLowerCase();return l.length>=3?MN.findIndex(n=>n.startsWith(l)):-1;};
+const mword=(o,mo)=>{const w=o.length<=3?MN[mo].slice(0,3):MN[mo];return o[0]===o[0].toUpperCase()?w[0].toUpperCase()+w.slice(1):w;};
+function per(t){
+  let m=/\b([a-z]{3,9})\s*[\/\-]\s*([a-z]{3,9})\s*(\d{4}|\d{2})\b/i.exec(t), a, b;
+  if(m&&(a=MI(m[1]))>=0&&(b=MI(m[2]))>=0) return {s:m.index,e:m.index+m[0].length,k:'p',idx:((m[3].length==2?2000+ +m[3]:+m[3])-(b<a?1:0))*12+a,d:(b-a+12)%12||1,f1:m[1],f2:m[2],sp:/\s\d+$/.test(m[0])?' ':'',sep:/-/.test(m[0])?'-':'/',y2:m[3].length==2};
+  m=/\b([a-z]{3,9})\s*(\d{4})\b/i.exec(t);
+  if(m&&(a=MI(m[1]))>=0) return {s:m.index,e:m.index+m[0].length,k:'n',idx:+m[2]*12+a,f1:m[1]};
+  m=/\b(0?[1-9]|1[0-2])([\/\-. ])(\d{4})\b/.exec(t);
+  return m?{s:m.index,e:m.index+m[0].length,k:'m',idx:+m[3]*12+ +m[1]-1,pad:m[1].length==2,sep:m[2]}:null;
+}
+function fper(p,idx){
+  const y=Math.floor(idx/12),mo=idx%12;
+  if(p.k=='p'){const y2=Math.floor((idx+p.d)/12);return mword(p.f1,mo)+p.sep+mword(p.f2,(mo+p.d)%12)+p.sp+(p.y2?String(y2%100).padStart(2,'0'):y2);}
+  if(p.k=='n')return mword(p.f1,mo)+' '+y;
+  return (p.pad?String(mo+1).padStart(2,'0'):String(mo+1))+p.sep+y;
+}
+function buildSug(){
+  const mi=d=>+d.slice(0,4)*12+ +d.slice(5,7)-1, cur=mi(today), G={};
+  all.forEach(x=>{const t=x.causale.trim(),p=per(t),k=(p?t.slice(0,p.s)+'\u0001'+t.slice(p.e):t).toLowerCase();(G[k]=G[k]||[]).push({x,p});});
+  SUG=Object.values(G).map(L=>{
+    L.sort((a,b)=>a.x.data<b.x.data?-1:a.x.data>b.x.data?1:0);
+    const l=L[L.length-1], t=l.x.causale.trim(), ms=[...new Set(L.map(o=>mi(o.x.data)))].sort((a,b)=>a-b);
+    const gap=ms.length>1?ms[ms.length-1]-ms[ms.length-2]:1;
+    let text=t;
+    if(l.p){const ps=[...new Set(L.map(o=>o.p.idx))].sort((a,b)=>a-b), st=ps.length>1&&ps[ps.length-1]-ps[ps.length-2]>0?ps[ps.length-1]-ps[ps.length-2]:1;
+      text=t.slice(0,l.p.s)+fper(l.p,ps[ps.length-1]+st)+t.slice(l.p.e);}
+    const rm=ms.filter(m=>cur-m<8).length;
+    return {text,tipo:l.x.tipo,imp:l.x.importo,n:L.length,last:l.x.data,due:rm>=3&&L.length<=ms.length*1.3&&cur-ms[ms.length-1]>=gap&&cur-ms[ms.length-1]<=gap*2+1};
+  }).sort((a,b)=>b.n-a.n||(a.last<b.last?1:-1));
+  $('#sug').innerHTML=SUG.slice(0,150).map(s=>`<option value="${esc(s.text)}">`).join('');
+  REC=SUG.filter(s=>s.due).slice(0,6);
+  $('#rec').hidden=!REC.length||!!editId;
+  $('#rec').innerHTML=REC.length?'<label>Da inserire questo mese</label>'+REC.map((s,i)=>`<button class="chip" data-i="${i}">${esc(s.text)}</button>`).join(''):'';
+}
+const num=v=>String(v).replace('.',',');
+$('#rec').onclick=e=>{const s=REC[e.target.dataset.i]; if(!s)return;
+  $('#cau').value=s.text; $('#tipo').value=s.tipo; $('#imp').value=num(s.imp); msg(''); $('#imp').focus();};
+$('#cau').oninput=()=>{const s=SUG.find(z=>z.text.toLowerCase()==$('#cau').value.trim().toLowerCase());
+  if(s&&!editId){$('#tipo').value=s.tipo; if(!$('#imp').value)$('#imp').value=num(s.imp);}};
+
 function setEdit(x){
   editId=x?x.id:null;
   $('#ft').textContent=x?'Modifica spesa':'Nuova spesa';
   $('#add').textContent=x?'Salva modifiche':'Aggiungi spesa';
-  $('#canc').hidden=!x; msg('');
+  $('#canc').hidden=!x; msg(''); $('#rec').hidden=!!x||!REC.length;
   if(x){$('#d').value=x.data;$('#chi').value=x.pagato_da;$('#tipo').value=x.tipo;$('#imp').value=String(x.importo).replace('.',',');$('#cau').value=x.causale;tab('ins');scrollTo({top:0,behavior:'smooth'});}
-  else{$('#imp').value='';$('#cau').value='';}
+  else{$('#imp').value='';$('#cau').value='';$('#tipo').value='diviso';if(ME)$('#chi').value=ME;}
 }
 $('#canc').onclick=()=>setEdit(null);
 $('#lista').onclick=async ev=>{
@@ -287,7 +339,7 @@ $('#add').onclick=async()=>{
   if(was&&!confirm(`Salvare le modifiche a questo movimento?\n\n${causale} · ${eur(importo)} · ${rec.pagato_da} · ${dt(rec.data)}`))return;
   const {error}=was?await db.from('movimenti').update(rec).eq('id',was):await db.from('movimenti').insert(rec);
   if(error){msg(error.message);return;}
-  localStorage.setItem('chi',$('#chi').value); setEdit(null); await load();
+  setEdit(null); await load();
   if(was) tab('sto'); else msg('Spesa aggiunta.',true);
 };
 
