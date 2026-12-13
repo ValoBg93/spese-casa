@@ -65,6 +65,12 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:40;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:14px;box-shadow:var(--sh);font-size:14px;width:max-content;max-width:calc(100% - 24px)}
 #toast button{width:auto;margin:0;padding:6px 12px;color:inherit;border:1px solid currentColor}
 @media(max-width:760px){#toast{bottom:84px}}
+.fw{grid-column:1/-1}.fadv{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+summary{cursor:pointer;color:var(--br);font-weight:600;margin-top:10px}#fres{width:auto;justify-self:start;margin-top:10px}
+.cb{grid-template-columns:130px 1fr 84px}.cb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc{grid-template-columns:62px 1fr 128px;cursor:default}.bc:hover{background:none}.bc .bar{height:9px;margin:2px 0}
+@media(min-width:760px){.fadv{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:760px){.cb{grid-template-columns:96px 1fr 76px}}
 </style></head><body>
 <section id="login" hidden><div class="brand" style="margin-bottom:16px"><span class="logo">€</span>Spese di casa</div><h2>Accedi</h2>
 <label>Email</label><input id="em" type="email" autocomplete="username">
@@ -77,11 +83,18 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <section id="who" hidden><h2>Chi sei?</h2><div class="mut" style="margin-bottom:8px">Lo chiedo una sola volta: userò il tuo nome per preimpostare "Pagato da".</div><div class="row"><button data-n="Riccardo">Riccardo</button><button data-n="Manuel">Manuel</button></div></section>
 <section id="saldo"></section>
 <section id="pend" hidden></section>
+<section id="nuove" hidden></section>
 
 <section id="filtri" hidden>
-<div class="row"><div><label>Anno</label><select id="fa"></select></div><div><label>Mese</label><select id="fm"></select></div></div>
-<div class="row"><div><label>Pagato da</label><select id="fp"><option value="">Tutti</option><option>Riccardo</option><option>Manuel</option></select></div>
-<div><label>Causale contiene</label><input id="fq" placeholder="Es. Eurospin"></div></div></section>
+<div><label>Anno</label><select id="fa"></select></div>
+<div><label>Mese</label><select id="fm"></select></div>
+<div><label>Pagato da</label><select id="fp"><option value="">Tutti</option><option>Riccardo</option><option>Manuel</option></select></div>
+<div><label>Categoria</label><select id="fc"></select></div>
+<div class="fw"><label>Causale contiene</label><input id="fq" placeholder="Es. Eurospin"></div>
+<details class="fw"><summary>Filtri avanzati</summary><div class="fadv">
+<div><label>Dal</label><input id="fd1" type="date"></div><div><label>Al</label><input id="fd2" type="date"></div>
+<div><label>Importo min (€)</label><input id="fi1" inputmode="decimal"></div><div><label>Importo max (€)</label><input id="fi2" inputmode="decimal"></div></div></details>
+<button id="fres" class="alt">Azzera filtri</button></section>
 
 <section id="t-ins"><h2 id="ft">Nuova spesa</h2><div id="rec" hidden></div>
 <div class="row"><div><label>Data</label><input id="d" type="date"></div>
@@ -89,6 +102,7 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <div class="row"><div><label>Importo (€)</label><input id="imp" inputmode="decimal" placeholder="0,00"></div>
 <div><label>Tipo</label><select id="tipo"><option value="diviso">Diviso 50/50</option><option value="intero">Tutto all'altro</option></select></div></div>
 <label>Causale</label><input id="cau" list="sug" autocomplete="off" placeholder="Es. Spesa Eurospin"><datalist id="sug"></datalist>
+<label>Categoria</label><select id="cat"></select>
 <div id="err"></div><button id="add">Aggiungi spesa</button><button id="canc" class="alt" hidden>Annulla modifica</button></section>
 
 <section id="t-sto" hidden><h2>Storico movimenti</h2><div class="mut" id="sinfo" style="margin-bottom:8px"></div>
@@ -102,6 +116,10 @@ main{padding-bottom:96px}section{padding:16px;border-radius:16px}#saldo{padding:
 <div class="kpi" id="kpi"></div>
 <div class="mut" style="margin-bottom:6px">Chi ha pagato:<span class="dot" style="background:var(--ac)"></span>Riccardo<span class="dot" style="background:var(--c2)"></span>Manuel</div>
 <div id="bars"></div>
+<h2 style="margin-top:22px">Per categoria</h2><div id="cats"></div>
+<h2 style="margin-top:22px">Confronto bollette</h2>
+<div class="row"><div><label>Bolletta</label><select id="bb"></select></div><div><label>Anno</label><select id="by"></select></div></div>
+<div id="bol" style="margin-top:8px"></div>
 <div class="mut" style="margin-top:10px">Le percentuali sono sul totale filtrato; tocca una barra per vedere gli importi. Conta le spese divise 50/50. Contanti e importi imputati interamente all'altro sono esclusi.</div>
 <button id="wa" class="alt">Condividi riepilogo (WhatsApp)</button></section>
 
@@ -129,6 +147,19 @@ let all=[],editId=null,lim=100,first=true,vis=[],selK=null,ME=null,SUG=[],REC=[]
 $('#d').value=today; 
 $('#fm').innerHTML='<option value="">Tutti i mesi</option>'+MESI.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('');
 
+const CATR=[
+ ['Bollette',/bolle?tta|telecom|iliad|fibra|corrente|\bluce\b|\bgas\b|acqua|spese bollette/i],
+ ['Tasse e assicurazioni',/assicurazione|\bimu\b|\btari\b|tasse|bonifica/i],
+ ['Auto e moto',/\bmoto\b|tappi moto|olio motore|benzina|carburante|\bauto\b|bollo/i],
+ ['Spesa',/eurospin|conad|aldi|carrefour|esselunga|lidl|zanini|bicom|\bspesa\b|\bolio\b|supermerc|salami|tacchino|formaggio|prosciutto/i],
+ ['Animali',/arcaplanet|\btea\b|canile|crocchette|kennel|veterinar/i],
+ ['Cene e svago',/vino|grigliata|carne|pizza|carbonella|accendifuoco|barbecue|griglie|eicma|biglietti|ristorante|cena|birra|mcdonald|kebab|panino|gelato/i],
+ ['Online e abbonamenti',/aliexpress|temu|amazon|prime|abbonamento|netflix|spotify/i],
+ ['Casa e arredo',/climatizzatore|mobili|lampada|tappeto|piatti|ikea|cassetta|attrezzi|idropulsore|recinto|stampe|robot|lava|copridivano|cuscini|tostapane|pentola|griglia|videocamer|piastra|giardinier|idraulic|trasporto|caldaia|enea|casa/i]];
+const CATS=[...CATR.map(c=>c[0]),'Contanti e saldi','Altro'];
+const cat=x=>x.categoria||(CATR.find(c=>c[1].test(x.causale))||[])[0]||(x.tipo=='intero'?'Contanti e saldi':'Altro');
+$('#fc').innerHTML='<option value="">Tutte</option>'+CATS.map(c=>`<option>${c}</option>`).join('');
+$('#cat').innerHTML='<option value="">Automatica</option>'+CATS.map(c=>`<option>${c}</option>`).join('');
 function colorize(root){
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>/Riccardo|Manuel/.test(n.nodeValue)&&!n.parentElement.closest('option,select,textarea,svg,script,style,#who,.nm')?1:2}), L=[];
   while(w.nextNode())L.push(w.currentNode);
@@ -179,7 +210,8 @@ async function show(){
   ME=(session&&session.user.user_metadata&&session.user.user_metadata.nome)||localStorage.getItem('ME')||null;
   if(ME) localStorage.setItem('ME',ME);
   $('#who').hidden=!!ME; if(ME) $('#chi').value=ME;
-  pend(); await flush(); load();
+  pend(); await flush(); await load();
+  const q=new URLSearchParams(location.search).get('tab'); if(['ins','sto','dash','diff'].includes(q)&&!window._t){window._t=1;tab(q);}
 }
 $('#who').onclick=async e=>{
   const n=e.target.dataset.n; if(!n)return;
@@ -209,18 +241,22 @@ async function load(){
   const cy=$('#ya').value; $('#ya').innerHTML='<option value="">Tutti gli anni</option>'+ys.map(v=>`<option>${v}</option>`).join(''); $('#ya').value=cy; buildSug();
   render();
 }
-function filt(){
-  const a=$('#fa').value,m=$('#fm').value,p=$('#fp').value,q=$('#fq').value.trim().toLowerCase();
-  return all.filter(x=>(!a||x.data.startsWith(a))&&(!m||x.data.slice(5,7)==m)&&(!p||x.pagato_da==p)&&(!q||x.causale.toLowerCase().includes(q)));
+const pn=v=>{const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n;};
+function filt(sc){
+  const a=$('#fa').value,m=$('#fm').value,p=$('#fp').value,c=sc?'':$('#fc').value,q=$('#fq').value.trim().toLowerCase(),
+    d1=$('#fd1').value,d2=$('#fd2').value,i1=pn($('#fi1').value),i2=pn($('#fi2').value);
+  return all.filter(x=>(!a||x.data.startsWith(a))&&(!m||x.data.slice(5,7)==m)&&(!p||x.pagato_da==p)&&(!c||cat(x)==c)&&(!q||x.causale.toLowerCase().includes(q))
+    &&(!d1||x.data>=d1)&&(!d2||x.data<=d2)&&(i1==null||+x.importo>=i1)&&(i2==null||+x.importo<=i2));
 }
 function render(){
   const s=all.reduce((t,x)=>(t[x.pagato_da]+=Number(x.quota),t),{Riccardo:0,Manuel:0}), diff=s.Riccardo-s.Manuel;
   SALDOTXT=Math.abs(diff)<0.005?'Siete pari':`${diff>0?'Manuel':'Riccardo'} deve ${eur(Math.abs(diff))} a ${diff>0?'Riccardo':'Manuel'}`;
   $('#saldo').innerHTML=SALDOTXT+`<small>${OFF?'Offline · dati salvati il '+new Date(localStorage.getItem('cacheT')).toLocaleString('it-IT'):'Saldo complessivo di tutto lo storico'}</small>`;
-  const r=filt(); sto(r); cest(); dash(r); dif(); colorize($('#app'));
+  const r=filt(); sto(r); cest(); dash(r); cats(); bol(); nuove(); dif(); colorize($('#app'));
 }
-['fa','fm','fp'].forEach(k=>$('#'+k).onchange=()=>{lim=100;selK=null;render();});
-$('#fq').oninput=()=>{lim=100;selK=null;render();};
+['fa','fm','fp','fc','fd1','fd2'].forEach(k=>$('#'+k).onchange=()=>{lim=100;selK=null;render();});
+['fq','fi1','fi2'].forEach(k=>$('#'+k).oninput=()=>{lim=100;selK=null;render();});
+$('#fres').onclick=()=>{['fa','fm','fp','fc','fq','fd1','fd2','fi1','fi2'].forEach(k=>$('#'+k).value='');lim=100;selK=null;render();};
 $('#more').onclick=()=>{lim+=100;render();};
 
 function sto(r){
@@ -228,11 +264,57 @@ function sto(r){
   const tot=r.filter(x=>x.tipo=='diviso').reduce((t,x)=>t+Number(x.importo),0);
   $('#sinfo').textContent=`${r.length} movimenti · spese condivise ${eur(tot)}`;
   $('#lista').innerHTML=vis.length?vis.slice(0,lim).map(x=>`<tr><td>${dt(x.data)}</td>
-    <td>${esc(x.causale)}<div class="mut">${x.pagato_da} · ${x.tipo=='diviso'?'50/50':"tutto all'altro"}</div></td>
+    <td>${esc(x.causale)}<div class="mut">${x.pagato_da} · ${x.tipo=='diviso'?'50/50':"tutto all'altro"} · ${cat(x)}${x.inserito_da?' · inserita da '+x.inserito_da:''}</div></td>
     <td class="n">${eur(x.importo)}</td>
     <td class="n"><button class="x e" data-ed="${x.id}" title="Modifica">✎</button><button class="x" data-id="${x.id}" title="Elimina">✕</button></td></tr>`).join('')
     :'<tr><td>Nessun movimento con questi filtri.</td></tr>';
   $('#more').hidden=vis.length<=lim;
+}
+function cats(){
+  const r=filt(true).filter(x=>x.tipo=='diviso'), c=$('#fc').value, T={};
+  r.forEach(x=>{const k=cat(x);T[k]=(T[k]||0)+Number(x.importo);});
+  const ks=Object.keys(T).sort((a,b)=>T[b]-T[a]), tot=ks.reduce((t,k)=>t+T[k],0), max=Math.max(1,...ks.map(k=>T[k]));
+  $('#cats').innerHTML=ks.length?ks.map(k=>`<div class="b cb${k===c?' sel':''}" data-c="${esc(k)}" tabindex="0" role="button"><span title="${esc(k)}">${esc(k)}</span><div class="bar"><i style="width:${T[k]/max*100}%;background:var(--br)"></i></div><b>${(T[k]/tot*100).toLocaleString('it-IT',{maximumFractionDigits:1})}%<br><span class="mut">${eur(T[k])}</span></b></div>`).join('')+'<div class="mut" style="margin-top:6px">Tocca una categoria per filtrare tutta l\'app.</div>':'<div class="mut">Nessuna spesa con questi filtri.</div>';
+}
+$('#cats').onclick=e=>{const r=e.target.closest('.b');if(!r)return;const k=r.dataset.c;$('#fc').value=$('#fc').value===k?'':k;selK=null;render();};
+$('#cats').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.target.click();}};
+
+function bol(){
+  const G={};
+  all.forEach(x=>{
+    if(x.tipo!='diviso'||cat(x)!='Bollette')return;
+    const t=x.causale.trim(), p=per(t), nome=(p?t.slice(0,p.s)+t.slice(p.e):t).replace(/\s+/g,' ').trim();
+    const idx=p?p.idx:+x.data.slice(0,4)*12+ +x.data.slice(5,7)-1, mo=idx%12;
+    const lab=p&&p.k=='p'?mword('Aaa',mo)+'/'+mword('Aaa',(mo+p.d)%12):mword('Aaa',mo);
+    (G[nome.toLowerCase()]=G[nome.toLowerCase()]||{nome,R:[]}).R.push({idx,lab,v:Number(x.importo)});
+  });
+  const sum=g=>g.R.reduce((t,o)=>t+o.v,0), ks=Object.keys(G).filter(k=>G[k].R.length>=3).sort((a,b)=>sum(G[b])-sum(G[a]));
+  const cb=$('#bb').value; $('#bb').innerHTML=ks.map(k=>`<option value="${esc(k)}">${esc(G[k].nome)}</option>`).join(''); $('#bb').value=ks.includes(cb)?cb:(ks[0]||'');
+  const ys=[...new Set(ks.flatMap(k=>G[k].R.map(o=>Math.floor(o.idx/12))))].sort((a,b)=>b-a).map(String);
+  const cy=$('#by').value; $('#by').innerHTML=ys.map(y=>`<option>${y}</option>`).join(''); $('#by').value=ys.includes(cy)?cy:(ys[0]||'');
+  const g=G[$('#bb').value], y=+$('#by').value;
+  if(!g||!y){$('#bol').innerHTML='<div class="mut">Nessuna bolletta con almeno 3 pagamenti da confrontare.</div>';return;}
+  const cur={},prv={};
+  g.R.forEach(o=>{const yy=Math.floor(o.idx/12),sl=o.idx%12,t=yy==y?cur:yy==y-1?prv:null; if(t){t[sl]=t[sl]||{v:0,lab:o.lab};t[sl].v+=o.v;}});
+  const sl=[...new Set([...Object.keys(cur),...Object.keys(prv)])].map(Number).sort((a,b)=>a-b);
+  const max=Math.max(1,...sl.map(k=>Math.max(cur[k]?cur[k].v:0,prv[k]?prv[k].v:0)));
+  const dl=(c,p)=>p?' · '+((c-p)/p*100>0?'+':'')+((c-p)/p*100).toFixed(0)+'%':'';
+  let tc=0,tp=0;
+  const rows=sl.map(k=>{const c=cur[k],p=prv[k]; if(c&&p){tc+=c.v;tp+=p.v;}
+    return `<div class="b bc"><span>${(c||p).lab}</span><div><div class="bar"><i style="width:${(c?c.v:0)/max*100}%;background:var(--br)"></i></div><div class="bar"><i style="width:${(p?p.v:0)/max*100}%;background:var(--mut);opacity:.5"></i></div></div><b>${c?eur(c.v):'–'}<br><span class="mut">${p?eur(p.v):'–'}${c&&p?dl(c.v,p.v):''}</span></b></div>`;}).join('');
+  $('#bol').innerHTML=`<div class="mut" style="margin-bottom:4px"><span class="dot" style="background:var(--br);margin-left:0"></span>${y}<span class="dot" style="background:var(--mut);opacity:.5"></span>${y-1} (importo sotto)</div>${rows}`+
+    (tp?`<div class="nsr" style="border-top:1px dashed var(--line);margin-top:6px;padding-top:8px"><b>Totale a parità di periodi</b><b>${eur(tc)} vs ${eur(tp)}${dl(tc,tp)}</b></div>`:'');
+}
+$('#bb').onchange=bol; $('#by').onchange=bol;
+
+function nuove(){
+  const s=$('#nuove'); if(!ME){s.hidden=true;return;}
+  const seen=localStorage.getItem('seen_'+ME);
+  if(!seen){localStorage.setItem('seen_'+ME,new Date().toISOString());s.hidden=true;return;}
+  const N=all.filter(x=>x.inserito_da&&x.inserito_da!=ME&&new Date(x.creato_il)>new Date(seen));
+  s.hidden=!N.length||OFF; if(!N.length||OFF)return;
+  s.innerHTML=`<h2>${N.length==1?'1 nuova spesa':N.length+' nuove spese'} inserite da ${N[N.length-1].inserito_da}</h2>`+N.slice(-5).reverse().map(x=>`<div class="nsr"><span>${dt(x.data)} · ${esc(x.causale)}</span><span>${eur(x.importo)}</span></div>`).join('')+(N.length>5?`<div class="mut">… e altre ${N.length-5}</div>`:'')+'<button id="seen">Ok, visto</button>';
+  $('#seen').onclick=()=>{localStorage.setItem('seen_'+ME,new Date().toISOString());s.hidden=true;};
 }
 function cest(){
   $('#cest').hidden=!TR.length;
@@ -376,8 +458,8 @@ function setEdit(x){
   $('#ft').textContent=x?'Modifica spesa':'Nuova spesa';
   $('#add').textContent=x?'Salva modifiche':'Aggiungi spesa';
   $('#canc').hidden=!x; msg(''); $('#rec').hidden=!!x||!REC.length;
-  if(x){$('#d').value=x.data;$('#chi').value=x.pagato_da;$('#tipo').value=x.tipo;$('#imp').value=String(x.importo).replace('.',',');$('#cau').value=x.causale;tab('ins');scrollTo({top:0,behavior:'smooth'});}
-  else{$('#imp').value='';$('#cau').value='';$('#tipo').value='diviso';if(ME)$('#chi').value=ME;}
+  if(x){$('#d').value=x.data;$('#chi').value=x.pagato_da;$('#tipo').value=x.tipo;$('#imp').value=String(x.importo).replace('.',',');$('#cau').value=x.causale;$('#cat').value=x.categoria||'';tab('ins');scrollTo({top:0,behavior:'smooth'});}
+  else{$('#imp').value='';$('#cau').value='';$('#tipo').value='diviso';$('#cat').value='';if(ME)$('#chi').value=ME;}
 }
 $('#canc').onclick=()=>setEdit(null);
 $('#lista').onclick=async ev=>{
@@ -393,7 +475,7 @@ $('#lista').onclick=async ev=>{
 $('#add').onclick=async()=>{
   const importo=parseFloat($('#imp').value.replace(',','.')), causale=$('#cau').value.trim();
   if(!(importo>0)||!causale||!$('#d').value){msg('Inserisci data, importo e causale.');return;}
-  const rec={data:$('#d').value,pagato_da:$('#chi').value,tipo:$('#tipo').value,importo,causale}, was=editId;
+  const rec={data:$('#d').value,pagato_da:$('#chi').value,tipo:$('#tipo').value,importo,causale,categoria:$('#cat').value||null}, was=editId;
   if(was){
     if(!navigator.onLine){msg('Serve la connessione per modificare.');return;}
     if(!confirm(`Salvare le modifiche a questo movimento?\n\n${causale} · ${eur(importo)} · ${rec.pagato_da} · ${dt(rec.data)}`))return;
@@ -401,7 +483,7 @@ $('#add').onclick=async()=>{
     if(error){msg(error.message);return;}
     setEdit(null); await load(); tab('sto'); return;
   }
-  rec.id=crypto.randomUUID();
+  rec.id=crypto.randomUUID(); if(ME)rec.inserito_da=ME;
   let error=null; try{({error}=await db.from('movimenti').upsert(rec,{onConflict:'id',ignoreDuplicates:true}));}catch(e){error=e;}
   if(error&&!isNet(error)){msg(error.message);return;}
   if(error){qSet(qGet().concat(rec));pend();}
@@ -411,8 +493,8 @@ $('#add').onclick=async()=>{
   if(!error) load();
 };
 
-const intest=['Data','Pagato da','Tipo','Importo','Quota altro','Causale'];
-const righe=(r,xl)=>r.map(x=>[xl?new Date(x.data+'T12:00:00Z'):x.data,x.pagato_da,x.tipo=='diviso'?'50/50':"Tutto all'altro",Number(x.importo),Number(x.quota),x.causale]);
+const intest=['Data','Pagato da','Tipo','Importo','Quota altro','Causale','Categoria','Inserita da'];
+const righe=(r,xl)=>r.map(x=>[xl?new Date(x.data+'T12:00:00Z'):x.data,x.pagato_da,x.tipo=='diviso'?'50/50':"Tutto all'altro",Number(x.importo),Number(x.quota),x.causale,cat(x),x.inserito_da||'']);
 $('#csv').onclick=()=>{
   const c=v=>typeof v=='number'?String(v).replace('.',','):'"'+String(v).replace(/"/g,'""')+'"';
   const t='\ufeff'+[intest,...righe(filt())].map(l=>l.map(c).join(';')).join('\r\n');
@@ -422,7 +504,7 @@ $('#csv').onclick=()=>{
 $('#xls').onclick=()=>{
   const r=filt(), ws=XLSX.utils.aoa_to_sheet([intest,...righe(r,true)],{cellDates:true});
   for(let i=2;i<=r.length+1;i++) ws['A'+i].z='dd/mm/yyyy';
-  ws['!cols']=[{wch:11},{wch:11},{wch:15},{wch:11},{wch:11},{wch:34}];
+  ws['!cols']=[{wch:11},{wch:11},{wch:15},{wch:11},{wch:11},{wch:34},{wch:20},{wch:12}];
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Movimenti'); XLSX.writeFile(wb,'spese_casa.xlsx');
 };
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
