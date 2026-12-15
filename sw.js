@@ -12,3 +12,16 @@ self.addEventListener('fetch',e=>{
       .catch(()=>caches.match(e.request).then(r=>r||caches.match('index.html'))));
   }
 });
+
+self.addEventListener('push',e=>{
+  let d={}; try{d=e.data.json();}catch(x){}
+  e.waitUntil(self.registration.showNotification(d.title||'Spese di casa',{body:d.body||'',icon:'icon-192.png',badge:'icon-192.png',tag:d.tag||'spese',data:{url:d.url||'./?tab=sto'}}));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  const url=new URL((e.notification.data&&e.notification.data.url)||'./',self.registration.scope).href;
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{
+    const c=L.find(w=>w.url.startsWith(self.registration.scope));
+    return c?c.focus().then(()=>c.navigate(url).catch(()=>{})):clients.openWindow(url);
+  }));
+});
