@@ -414,6 +414,7 @@ function rep(){
   <div class="rh">Le 10 spese più alte</div>${T(['Data','Causale','Pagato da','Importo'],D.top.map(x=>[dt(x.data),esc(x.causale),x.pagato_da,eur(x.importo)]))}
   <div class="rh">Movimenti non condivisi (${D.ns.length})</div>${D.ns.length?T(['Data','Causale','Pagato da','Importo'],D.ns.slice().reverse().slice(0,40).map(x=>[dt(x.data),esc(x.causale),x.pagato_da+' → '+(x.pagato_da=='Riccardo'?'Manuel':'Riccardo'),eur(x.importo)])):'<div class="mut">Nessun movimento non condiviso.</div>'}`;
 }
+$('#ry').onchange=rep;
 $('#rpr').onclick=()=>print();
 $('#rxl').onclick=()=>{
   const D=REPD; if(!D)return; const W=XLSX.utils.book_new(), add=(n,a,c)=>{const w=XLSX.utils.aoa_to_sheet(a); if(c)w['!cols']=c.map(x=>({wch:x})); XLSX.utils.book_append_sheet(W,w,n);};
