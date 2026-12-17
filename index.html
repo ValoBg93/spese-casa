@@ -253,6 +253,16 @@ function toast(t,undo){
   clearTimeout(toastT); toastT=setTimeout(()=>{$('#toast').hidden=true;UNDO=null;},8000);
 }
 const note=t=>toast(String(t));
+const NOTIFY_ON=!VAPID_PUBLIC.startsWith('INCOLLA');
+async function notifyNew(rec){
+  if(!NOTIFY_ON||!rec.inserito_da)return;
+  try{
+    const {data,error}=await db.functions.invoke('notify',{body:{nuova:{id:rec.id,da:rec.inserito_da,causale:rec.causale,importo:rec.importo,tipo:rec.tipo}}});
+    const dest=rec.inserito_da=='Riccardo'?'Manuel':'Riccardo';
+    const m=error?' Avviso non inviato.':data&&data.sent?' Avviso inviato a '+dest+'.':data&&data.subs===0?' '+dest+' non ha attivato le notifiche.':' Avviso non consegnato.';
+    if(!$('#toast').hidden&&$('#tmsg').textContent.startsWith('Spesa aggiunta'))$('#tmsg').textContent+=m;
+  }catch(e){}
+}
 const PUSH_OK=!VAPID_PUBLIC.startsWith('INCOLLA')&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const b64=x=>{x=x.replace(/-/g,'+').replace(/_/g,'/');while(x.length%4)x+='=';return Uint8Array.from(atob(x),c=>c.charCodeAt(0));};
 const pushSub=async()=>(await navigator.serviceWorker.ready).pushManager.getSubscription();
@@ -296,7 +306,7 @@ async function flush(manual){
   for(const rec of q){
     let r; try{r=await db.from('movimenti').upsert(rec,{onConflict:'id',ignoreDuplicates:true});}catch(e){r={error:e};}
     if(r.error){ if(manual&&!isNet(r.error)) note('Spesa non inviata ('+rec.causale+'): '+r.error.message); break; }
-    qSet(qGet().filter(x=>x.id!==rec.id)); sent++;
+    qSet(qGet().filter(x=>x.id!==rec.id)); sent++; notifyNew(rec);
   }
   flushing=false; pend(); if(sent) toast(sent==1?'1 spesa inviata.':sent+' spese inviate.');
   return sent;
@@ -414,6 +424,7 @@ function rep(){
   <div class="rh">Le 10 spese più alte</div>${T(['Data','Causale','Pagato da','Importo'],D.top.map(x=>[dt(x.data),esc(x.causale),x.pagato_da,eur(x.importo)]))}
   <div class="rh">Movimenti non condivisi (${D.ns.length})</div>${D.ns.length?T(['Data','Causale','Pagato da','Importo'],D.ns.slice().reverse().slice(0,40).map(x=>[dt(x.data),esc(x.causale),x.pagato_da+' → '+(x.pagato_da=='Riccardo'?'Manuel':'Riccardo'),eur(x.importo)])):'<div class="mut">Nessun movimento non condiviso.</div>'}`;
 }
+$('#ry').onchange=rep;
 $('#rpr').onclick=()=>print();
 $('#rxl').onclick=()=>{
   const D=REPD; if(!D)return; const W=XLSX.utils.book_new(), add=(n,a,c)=>{const w=XLSX.utils.aoa_to_sheet(a); if(c)w['!cols']=c.map(x=>({wch:x})); XLSX.utils.book_append_sheet(W,w,n);};
@@ -695,7 +706,7 @@ $('#add').onclick=async()=>{
   setEdit(null); msg('');
   toast(error?'Nessuna connessione: spesa salvata sul telefono, verrà inviata appena possibile.':'Spesa aggiunta.',
     error?async()=>{qSet(qGet().filter(x=>x.id!==rec.id));pend();}:async()=>{await db.from('movimenti').delete().eq('id',rec.id);load();});
-  if(!error) load();
+  if(!error){ load(); notifyNew(rec); }
 };
 
 const intest=['Data','Pagato da','Tipo','Importo','Quota altro','Causale','Categoria','Inserita da'];
